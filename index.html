@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>课程动画</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <div class="app">
+    <header class="top">
+      <div>
+        <h1>课程动画</h1>
+        <p>按这学期的课排好了。选一个，填你的数据，逐步看代码和画面一起变。</p>
+      </div>
+    </header>
+    <div class="layout">
+      <nav class="nav" id="nav" aria-label="算法目录"></nav>
+      <main class="main">
+        <section class="card head">
+          <h2 id="title">请选择算法</h2>
+          <p class="meta" id="blurb"></p>
+        </section>
+        <section class="card">
+          <div class="input-row">
+            <textarea id="input" spellcheck="false" aria-label="输入数据"></textarea>
+            <button class="act" id="gen" type="button">生成动画</button>
+          </div>
+          <p class="hint" id="hint"></p>
+          <p class="err" id="err" role="alert"></p>
+        </section>
+        <section class="card">
+          <div class="player">
+            <button type="button" id="prev" class="ghost">上一步</button>
+            <button type="button" id="play">播放</button>
+            <button type="button" id="next" class="ghost">下一步</button>
+            <button type="button" id="reset" class="ghost">回到开头</button>
+            <label>速度 <input id="speed" type="range" min="1" max="5" value="3" /></label>
+            <span id="progress">0 / 0</span>
+          </div>
+          <div id="stage" class="stage" style="margin-top:12px"></div>
+        </section>
+        <p class="note" id="note">生成动画后，这里会解释当前这一步在做什么。</p>
+        <pre class="code" id="code" aria-label="同步代码"></pre>
+      </main>
+    </div>
+  </div>
+  <script src="js/common.js"></script>
+  <script src="js/tree.js"></script>
+  <script src="js/course.js"></script>
+  <script src="js/linear.js"></script>
+  <script src="js/graph.js"></script>
+  <script src="js/text.js"></script>
+  <script src="js/sort.js"></script>
+  <script src="js/render.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
