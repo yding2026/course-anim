@@ -1,0 +1,559 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>AVL 四种旋转</title>
+  <style>
+    :root {
+      --bg: #f3efe4;
+      --card: #fffdf8;
+      --ink: #1c1915;
+      --muted: #6b645a;
+      --line: #e3d9c6;
+      --accent: #9a3412;
+      --good: #166534;
+      --bad: #b42318;
+      --path: #1d4e89;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    }
+    header {
+      padding: 22px 28px 8px;
+      display: flex;
+      gap: 18px;
+      align-items: flex-end;
+      justify-content: space-between;
+      flex-wrap: wrap;
+    }
+    h1 { margin: 0 0 6px; font-size: 28px; letter-spacing: 0.02em; }
+    header p { margin: 0; color: var(--muted); max-width: 760px; line-height: 1.55; }
+    button {
+      border: 1px solid var(--line);
+      background: var(--card);
+      color: var(--ink);
+      border-radius: 999px;
+      padding: 8px 14px;
+      cursor: pointer;
+      font: inherit;
+    }
+    button.primary { background: var(--ink); color: #fffdf8; border-color: var(--ink); }
+    button:hover { border-color: #b7aa94; }
+    .grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+      padding: 16px 20px 28px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      padding: 14px 14px 12px;
+      min-width: 0;
+    }
+    .card h2 { margin: 0; font-size: 18px; }
+    .sub { color: var(--muted); font-size: 13px; margin: 4px 0 8px; line-height: 1.45; }
+    .badge {
+      display: inline-block;
+      font-size: 12px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: #f6ead7;
+      color: var(--accent);
+      margin-left: 6px;
+      vertical-align: 2px;
+    }
+    svg { width: 100%; height: 280px; display: block; background: #fbf8f2; border-radius: 12px; }
+    .note {
+      min-height: 44px;
+      margin: 8px 2px;
+      font-size: 14px;
+      line-height: 1.5;
+    }
+    .term {
+      background: #231f1b;
+      color: #f3eadb;
+      border-radius: 12px;
+      padding: 10px 12px;
+      height: 168px;
+      overflow: auto;
+      font-family: Consolas, "Cascadia Mono", monospace;
+      font-size: 12.5px;
+      line-height: 1.55;
+    }
+    .term .cmd { color: #f6d48a; }
+    .term .cmt { color: #a8b5a0; }
+    .term .cur { background: #f6d48a; color: #231f1b; padding: 0 4px; }
+    .controls { display: flex; gap: 8px; align-items: center; margin-top: 8px; flex-wrap: wrap; }
+    .controls span { margin-left: auto; color: var(--muted); font-size: 13px; }
+    @media (max-width: 980px) {
+      .grid { grid-template-columns: 1fr; }
+      svg { height: 320px; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>AVL 四种旋转</h1>
+      <p>四棵树都先长到 4 层（叶子高度记为 1）。最后插入的那个数会让根的平衡因子变成 2 或 -2，分别走出 LL、RR、LR、RL。终端里每一行，就是这一步对应的 Python。</p>
+    </div>
+    <button class="primary" id="playall" type="button">四棵一起播放</button>
+  </header>
+  <div class="grid" id="grid"></div>
+  <script>
+    // 高度：空结点 0，叶子 1。平衡因子 = 左高 - 右高。
+    function height(n) { return n ? n.h : 0; }
+    function bf(n) { return n ? height(n.l) - height(n.r) : 0; }
+    function uh(n) { n.h = 1 + Math.max(height(n.l), height(n.r)); }
+
+    function rightRotate(y) {
+      const x = y.l;
+      const moved = x.r;
+      x.r = y;
+      y.l = moved;
+      uh(y);
+      uh(x);
+      return x;
+    }
+    function leftRotate(x) {
+      const y = x.r;
+      const moved = y.l;
+      y.l = x;
+      x.r = moved;
+      uh(x);
+      uh(y);
+      return y;
+    }
+
+    // 只按二叉搜索树挂上，并更新高度。先不旋转，方便单独画出“刚失衡”的那一帧。
+    function bstInsert(node, value) {
+      if (!node) return { v: value, l: null, r: null, h: 1 };
+      if (value < node.v) node.l = bstInsert(node.l, value);
+      else if (value > node.v) node.r = bstInsert(node.r, value);
+      uh(node);
+      return node;
+    }
+
+    function clone(n) {
+      if (!n) return null;
+      return { v: n.v, h: n.h, l: clone(n.l), r: clone(n.r) };
+    }
+
+    // 最深的那个失衡点，就是 insert 从递归里返回时第一个被转的结点。
+    function deepestUnbalanced(node, parent, side) {
+      let found = null;
+      function walk(n, p, s) {
+        if (!n || found) return;
+        walk(n.l, n, "l");
+        if (found) return;
+        walk(n.r, n, "r");
+        if (found) return;
+        if (Math.abs(bf(n)) > 1) found = { node: n, parent: p, side: s };
+      }
+      walk(node, parent, side);
+      return found;
+    }
+
+    function replaceSub(root, hit, next) {
+      if (!hit.parent) return next;
+      hit.parent[hit.side] = next;
+      return root;
+    }
+
+    const CASES = [
+      {
+        id: "LL",
+        title: "LL 左左",
+        badge: "右旋",
+        blurb: "新结点落在左孩子的左边。根 40 左边过重，一次 right_rotate。",
+        base: [40, 20, 60, 10, 30, 50, 70, 5, 15, 25, 35],
+        key: 3
+      },
+      {
+        id: "RR",
+        title: "RR 右右",
+        badge: "左旋",
+        blurb: "新结点落在右孩子的右边。根 40 右边过重，一次 left_rotate。",
+        base: [40, 20, 60, 10, 30, 50, 70, 45, 55, 65, 75],
+        key: 80
+      },
+      {
+        id: "LR",
+        title: "LR 左右",
+        badge: "先左旋再右旋",
+        blurb: "新结点落在左孩子的右边。先 left_rotate(左孩子)，再 right_rotate(根)。",
+        base: [40, 20, 60, 10, 30, 50, 70, 5, 15, 25, 35],
+        key: 27
+      },
+      {
+        id: "RL",
+        title: "RL 右左",
+        badge: "先右旋再左旋",
+        blurb: "新结点落在右孩子的左边。先 right_rotate(右孩子)，再 left_rotate(根)。",
+        base: [40, 20, 60, 10, 30, 50, 70, 45, 55, 65, 75],
+        key: 47
+      }
+    ];
+
+    function kindOf(node) {
+      const b = bf(node);
+      const lb = bf(node.l);
+      const rb = bf(node.r);
+      if (b > 1 && lb >= 0) return "LL";
+      if (b > 1 && lb < 0) return "LR";
+      if (b < -1 && rb <= 0) return "RR";
+      if (b < -1 && rb > 0) return "RL";
+      return null;
+    }
+
+    function buildFrames(spec) {
+      const frames = [];
+      let root = null;
+      frames.push({
+        tree: null,
+        focus: null,
+        bad: null,
+        spin: [],
+        lines: [{ t: "cmd", s: "root = None" }],
+        note: "从空树开始。叶子高度记为 1，后面整棵树会到 4 层。"
+      });
+      spec.base.forEach((value) => {
+        root = bstInsert(root, value);
+        frames.push({
+          tree: clone(root),
+          focus: value,
+          bad: null,
+          spin: [],
+          lines: [{ t: "cmd", s: "root = insert(root, " + value + ")" }],
+          note: "插入 " + value + "。这一步没有结点失衡，insert 原样返回原来的根。当前高度 " + height(root) + "。"
+        });
+      });
+
+      root = bstInsert(root, spec.key);
+      const hit = deepestUnbalanced(root, null, null);
+      const pivot = hit.node.v;
+      const b = bf(hit.node);
+      const childBf = b > 0 ? bf(hit.node.l) : bf(hit.node.r);
+      frames.push({
+        tree: clone(root),
+        focus: spec.key,
+        bad: pivot,
+        spin: [],
+        lines: [
+          { t: "cmd", s: "root = insert(root, " + spec.key + ")" },
+          { t: "cmt", s: "# 先按二叉搜索树挂上 " + spec.key + "，再沿路更新高度" },
+          { t: "cmt", s: "# balance_factor(" + pivot + ") = " + b + "，孩子一侧的平衡因子 = " + childBf }
+        ],
+        note: spec.key + " 已经挂上，树高 " + height(root) + "。结点 " + pivot + " 的平衡因子是 " + b + "，下一步才旋转。"
+      });
+
+      const kind = kindOf(hit.node);
+      if (kind === "LL") {
+        const next = rightRotate(hit.node);
+        root = replaceSub(root, hit, next);
+        uhAlong(root);
+        frames.push({
+          tree: clone(root),
+          focus: next.v,
+          bad: null,
+          spin: [pivot, next.v],
+          lines: [
+            { t: "cmt", s: "# LL：左边重，而且左孩子的平衡因子 >= 0" },
+            { t: "cmd", s: "root = right_rotate(root)  # 结点 " + pivot }
+          ],
+          note: "右旋：左孩子 " + next.v + " 升成新根，" + pivot + " 降到它的右边。高度回到 " + height(root) + "。"
+        });
+      } else if (kind === "RR") {
+        const next = leftRotate(hit.node);
+        root = replaceSub(root, hit, next);
+        uhAlong(root);
+        frames.push({
+          tree: clone(root),
+          focus: next.v,
+          bad: null,
+          spin: [pivot, next.v],
+          lines: [
+            { t: "cmt", s: "# RR：右边重，而且右孩子的平衡因子 <= 0" },
+            { t: "cmd", s: "root = left_rotate(root)  # 结点 " + pivot }
+          ],
+          note: "左旋：右孩子 " + next.v + " 升成新根，" + pivot + " 降到它的左边。高度回到 " + height(root) + "。"
+        });
+      } else if (kind === "LR") {
+        const leftChild = hit.node.l.v;
+        hit.node.l = leftRotate(hit.node.l);
+        uh(hit.node);
+        const mid = hit.node.l.v;
+        frames.push({
+          tree: clone(root),
+          focus: mid,
+          bad: pivot,
+          spin: [leftChild, mid],
+          lines: [
+            { t: "cmt", s: "# LR 第一步：左孩子右边太重，先把它左旋" },
+            { t: "cmd", s: "root.left = left_rotate(root.left)  # 结点 " + leftChild }
+          ],
+          note: "先转左子树：左孩子 " + leftChild + " 被左旋，" + mid + " 升上来。根 " + pivot + " 仍然失衡。"
+        });
+        const next = rightRotate(hit.node);
+        root = replaceSub(root, hit, next);
+        uhAlong(root);
+        frames.push({
+          tree: clone(root),
+          focus: next.v,
+          bad: null,
+          spin: [pivot, next.v],
+          lines: [
+            { t: "cmt", s: "# LR 第二步：左子树转完后，再对根右旋" },
+            { t: "cmd", s: "root = right_rotate(root)  # 结点 " + pivot }
+          ],
+          note: "再右旋根：" + next.v + " 成为新根。两次旋转后高度是 " + height(root) + "，中序仍然升序。"
+        });
+      } else if (kind === "RL") {
+        const rightChild = hit.node.r.v;
+        hit.node.r = rightRotate(hit.node.r);
+        uh(hit.node);
+        const mid = hit.node.r.v;
+        frames.push({
+          tree: clone(root),
+          focus: mid,
+          bad: pivot,
+          spin: [rightChild, mid],
+          lines: [
+            { t: "cmt", s: "# RL 第一步：右孩子左边太重，先把它右旋" },
+            { t: "cmd", s: "root.right = right_rotate(root.right)  # 结点 " + rightChild }
+          ],
+          note: "先转右子树：右孩子 " + rightChild + " 被右旋，" + mid + " 升上来。根 " + pivot + " 仍然失衡。"
+        });
+        const next = leftRotate(hit.node);
+        root = replaceSub(root, hit, next);
+        uhAlong(root);
+        frames.push({
+          tree: clone(root),
+          focus: next.v,
+          bad: null,
+          spin: [pivot, next.v],
+          lines: [
+            { t: "cmt", s: "# RL 第二步：右子树转完后，再对根左旋" },
+            { t: "cmd", s: "root = left_rotate(root)  # 结点 " + pivot }
+          ],
+          note: "再左旋根：" + next.v + " 成为新根。两次旋转后高度是 " + height(root) + "，中序仍然升序。"
+        });
+      }
+      return frames;
+    }
+
+    function uhAlong(n) {
+      if (!n) return;
+      uhAlong(n.l);
+      uhAlong(n.r);
+      uh(n);
+    }
+
+    function layout(tree) {
+      const pos = [];
+      let i = 0;
+      function walk(n, depth) {
+        if (!n) return;
+        walk(n.l, depth + 1);
+        pos.push({ v: n.v, x: i, y: depth, h: n.h, b: bf(n) });
+        i += 1;
+        walk(n.r, depth + 1);
+      }
+      walk(tree, 0);
+      return pos;
+    }
+
+    function edgesOf(tree) {
+      const list = [];
+      function walk(n) {
+        if (!n) return;
+        if (n.l) { list.push([n.v, n.l.v]); walk(n.l); }
+        if (n.r) { list.push([n.v, n.r.v]); walk(n.r); }
+      }
+      walk(tree);
+      return list;
+    }
+
+    const players = [];
+
+    function makeCard(spec) {
+      const frames = buildFrames(spec);
+      const card = document.createElement("section");
+      card.className = "card";
+      card.innerHTML =
+        "<h2>" + spec.title + "<span class=\"badge\">" + spec.badge + "</span></h2>" +
+        "<p class=\"sub\">" + spec.blurb + "</p>" +
+        "<svg viewBox=\"0 0 640 280\"></svg>" +
+        "<p class=\"note\"></p>" +
+        "<div class=\"term\" aria-label=\"" + spec.id + " 的 Python 命令\"></div>" +
+        "<div class=\"controls\">" +
+          "<button type=\"button\" data-act=\"prev\">上一步</button>" +
+          "<button type=\"button\" data-act=\"play\">播放</button>" +
+          "<button type=\"button\" data-act=\"next\">下一步</button>" +
+          "<button type=\"button\" data-act=\"jump\">跳到旋转前</button>" +
+          "<span></span>" +
+        "</div>";
+      const svg = card.querySelector("svg");
+      const note = card.querySelector(".note");
+      const term = card.querySelector(".term");
+      const counter = card.querySelector(".controls span");
+      // 打开时直接停在已经长到 4 层、还没插入临界值的那一帧。前面的插入命令仍留在终端里。
+      const spinAt = frames.findIndex((f) => f.bad != null);
+      const state = { index: Math.max(0, spinAt - 1), timer: null, shown: 0, spec: spec, frames: frames };
+
+      function stop() {
+        if (state.timer) clearInterval(state.timer);
+        state.timer = null;
+        card.querySelector("[data-act=play]").textContent = "播放";
+      }
+
+      function draw() {
+        const frame = frames[state.index];
+        const nodes = layout(frame.tree);
+        const gapX = nodes.length ? 560 / Math.max(nodes.length - 1, 1) : 80;
+        const gapY = 62;
+        const map = {};
+        nodes.forEach((n) => {
+          map[n.v] = { x: 40 + n.x * gapX, y: 36 + n.y * gapY, h: n.h, b: n.b };
+        });
+        const ns = "http://www.w3.org/2000/svg";
+        svg.innerHTML = "";
+        edgesOf(frame.tree).forEach(([a, b]) => {
+          const line = document.createElementNS(ns, "line");
+          line.setAttribute("x1", map[a].x);
+          line.setAttribute("y1", map[a].y);
+          line.setAttribute("x2", map[b].x);
+          line.setAttribute("y2", map[b].y);
+          line.setAttribute("stroke", "#c4b59a");
+          line.setAttribute("stroke-width", "2");
+          svg.appendChild(line);
+        });
+        nodes.forEach((n) => {
+          const p = map[n.v];
+          let fill = "#fffdf8";
+          let stroke = "#1c1915";
+          if (frame.spin.includes(n.v)) { fill = "#ffedd5"; stroke = "#c2410c"; }
+          if (n.v === frame.focus) { fill = "#dcfce7"; stroke = "#166534"; }
+          if (n.v === frame.bad) { fill = "#fee2e2"; stroke = "#b42318"; }
+          const c = document.createElementNS(ns, "circle");
+          c.setAttribute("cx", p.x);
+          c.setAttribute("cy", p.y);
+          c.setAttribute("r", "16");
+          c.setAttribute("fill", fill);
+          c.setAttribute("stroke", stroke);
+          c.setAttribute("stroke-width", "2");
+          svg.appendChild(c);
+          const t = document.createElementNS(ns, "text");
+          t.setAttribute("x", p.x);
+          t.setAttribute("y", p.y + 4);
+          t.setAttribute("text-anchor", "middle");
+          t.setAttribute("font-size", "13");
+          t.setAttribute("font-weight", "700");
+          t.setAttribute("fill", "#1c1915");
+          t.textContent = n.v;
+          svg.appendChild(t);
+          const meta = document.createElementNS(ns, "text");
+          meta.setAttribute("x", p.x);
+          meta.setAttribute("y", p.y + 30);
+          meta.setAttribute("text-anchor", "middle");
+          meta.setAttribute("font-size", "10");
+          meta.setAttribute("fill", Math.abs(n.b) > 1 ? "#b42318" : "#6b645a");
+          meta.textContent = "h" + n.h + " bf" + (n.b > 0 ? "+" + n.b : n.b);
+          svg.appendChild(meta);
+        });
+        if (!nodes.length) {
+          const t = document.createElementNS(ns, "text");
+          t.setAttribute("x", "320");
+          t.setAttribute("y", "140");
+          t.setAttribute("text-anchor", "middle");
+          t.setAttribute("fill", "#6b645a");
+          t.textContent = "空树";
+          svg.appendChild(t);
+        }
+        note.textContent = frame.note;
+        // 终端只追加新行，看起来像真的在往下敲命令。
+        while (state.shown <= state.index) {
+          frames[state.shown].lines.forEach((line) => {
+            const div = document.createElement("div");
+            div.className = line.t === "cmd" ? "cmd" : "cmt";
+            div.textContent = (line.t === "cmd" ? ">>> " : "") + line.s;
+            term.appendChild(div);
+          });
+          state.shown += 1;
+        }
+        // 回退时重画已出现的命令，避免终端和树对不上。
+        if (state.shown > state.index + 1) {
+          term.innerHTML = "";
+          for (let i = 0; i <= state.index; i++) {
+            frames[i].lines.forEach((line) => {
+              const div = document.createElement("div");
+              div.className = line.t === "cmd" ? "cmd" : "cmt";
+              div.textContent = (line.t === "cmd" ? ">>> " : "") + line.s;
+              term.appendChild(div);
+            });
+          }
+          state.shown = state.index + 1;
+        }
+        const last = term.lastElementChild;
+        if (last && frames[state.index].lines.some((l) => l.t === "cmd")) {
+          last.classList.add("cur");
+        }
+        term.scrollTop = term.scrollHeight;
+        const hNow = frame.tree ? frame.tree.h : 0;
+        counter.textContent = (state.index + 1) + " / " + frames.length + "    树高 " + hNow;
+      }
+
+      function go(next) {
+        state.index = Math.max(0, Math.min(frames.length - 1, next));
+        if (state.index === frames.length - 1) stop();
+        draw();
+      }
+
+      card.querySelector("[data-act=prev]").onclick = () => { stop(); go(state.index - 1); };
+      card.querySelector("[data-act=next]").onclick = () => { stop(); go(state.index + 1); };
+      card.querySelector("[data-act=jump]").onclick = () => {
+        stop();
+        const at = frames.findIndex((f) => f.bad != null);
+        go(at < 0 ? frames.length - 1 : at);
+      };
+      card.querySelector("[data-act=play]").onclick = () => {
+        if (state.timer) { stop(); return; }
+        if (state.index >= frames.length - 1) go(0);
+        card.querySelector("[data-act=play]").textContent = "暂停";
+        state.timer = setInterval(() => {
+          if (state.index >= frames.length - 1) { stop(); return; }
+          go(state.index + 1);
+        }, 850);
+      };
+      state.draw = draw;
+      state.go = go;
+      state.stop = stop;
+      players.push(state);
+      draw();
+      return card;
+    }
+
+    const grid = document.getElementById("grid");
+    CASES.forEach((spec) => grid.appendChild(makeCard(spec)));
+
+    document.getElementById("playall").onclick = () => {
+      players.forEach((p) => {
+        p.stop();
+        p.go(0);
+        p.spec && grid.querySelector("button");
+        const btn = p.timer;
+        // 直接调用每张卡片自己的播放：从第 0 帧开始往下走。
+        const cardBtn = [...document.querySelectorAll("[data-act=play]")][players.indexOf(p)];
+        cardBtn.click();
+      });
+    };
+  </script>
+</body>
+</html>
