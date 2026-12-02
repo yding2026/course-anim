@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>小根堆排序</title>
+  <style>
+    :root {
+      --bg: #f3efe4;
+      --card: #fffdf8;
+      --ink: #1c1915;
+      --muted: #6b645a;
+      --line: #e3d9c6;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    }
+    header { padding: 22px 28px 6px; }
+    h1 { margin: 0 0 6px; font-size: 28px; }
+    header p { margin: 0; color: var(--muted); max-width: 820px; line-height: 1.55; }
+    main { padding: 14px 20px 28px; display: grid; grid-template-columns: 1.3fr 0.7fr; gap: 16px; }
+    .card { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 14px; min-width: 0; }
+    svg { width: 100%; height: 320px; display: block; background: #fbf8f2; border-radius: 12px; }
+    .arr { display: flex; gap: 6px; margin-top: 10px; flex-wrap: wrap; }
+    .cell {
+      width: 42px; height: 42px; border-radius: 8px;
+      border: 2px solid #1c1915; display: flex; align-items: center; justify-content: center;
+      font-weight: 700; background: #fffdf8;
+    }
+    .cell { flex-direction: column; line-height: 1.05; }
+    .cell small { font-weight: 500; font-size: 10px; color: var(--muted); }
+    .cell.out { background: #dcfce7; border-color: #166534; }
+    .cell.hot { background: #fee2e2; border-color: #b42318; }
+    .cell.look { background: #dbeafe; border-color: #1d4e89; }
+    .note { min-height: 48px; margin: 10px 2px; line-height: 1.5; }
+    .term {
+      background: #231f1b; color: #f3eadb; border-radius: 12px;
+      padding: 10px 12px; height: 100%; min-height: 520px; overflow: auto;
+      font-family: Consolas, "Cascadia Mono", monospace; font-size: 12.5px; line-height: 1.55;
+    }
+    .term .cmd { color: #f6d48a; }
+    .term .cmt { color: #a8b5a0; }
+    .term .cur { background: #f6d48a; color: #231f1b; }
+    .controls { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
+    button {
+      border: 1px solid var(--line); background: var(--card); color: var(--ink);
+      border-radius: 999px; padding: 8px 14px; cursor: pointer; font: inherit;
+    }
+    button.primary { background: var(--ink); color: #fffdf8; border-color: var(--ink); }
+    .controls span { margin-left: auto; color: var(--muted); font-size: 13px; }
+    @media (max-width: 900px) {
+      main { grid-template-columns: 1fr; }
+      .term { min-height: 220px; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>小根堆排序</h1>
+    <p>父结点永远不大于两个孩子。建堆时从最后一个非叶子往上做向下调整；之后每次把堆顶的最小值换到当前堆的末尾，堆缩小一格，再从堆顶向下调整。因为每次拿走的是最小值，排完是从大到小。</p>
+  </header>
+  <main>
+    <section class="card">
+      <svg id="svg" viewBox="0 0 680 320"></svg>
+      <div class="arr" id="arr"></div>
+      <p class="note" id="note"></p>
+      <div class="controls">
+        <button type="button" id="prev">上一步</button>
+        <button type="button" id="play" class="primary">播放</button>
+        <button type="button" id="next">下一步</button>
+        <button type="button" id="build">跳到建堆完成</button>
+        <span id="counter"></span>
+      </div>
+    </section>
+    <section class="card">
+      <div class="term" id="term" aria-label="Python 命令"></div>
+    </section>
+  </main>
+  <script>
+    const START = [9, 4, 7, 1, 6, 8, 3, 5, 2, 0];
+    const frames = [];
+    let a = START.slice();
+
+    function push(note, lines, extra) {
+      frames.push(Object.assign({
+        a: a.slice(),
+        note: note,
+        lines: lines,
+        n: extra && extra.n != null ? extra.n : a.length,
+        hi: (extra && extra.hi) || {},
+        swap: (extra && extra.swap) || null
+      }, extra || {}));
+    }
+
+    function siftDown(n, i) {
+      push(
+        "从下标 " + i + " 向下调整。看它和左右孩子谁更小。",
+        [
+          { t: "cmd", s: "sift_down(a, " + n + ", " + i + ")" },
+          { t: "cmt", s: "# smallest = i；left = 2 * i + 1；right = 2 * i + 2" }
+        ],
+        { n: n, hi: { i: i, left: 2 * i + 1, right: 2 * i + 2 } }
+      );
+      let smallest = i;
+      const left = 2 * i + 1;
+      const right = 2 * i + 2;
+      const looks = [];
+      if (left < n && a[left] < a[smallest]) {
+        smallest = left;
+        looks.push("左孩子 " + a[left] + " 更小");
+      }
+      if (right < n && a[right] < a[smallest]) {
+        smallest = right;
+        looks.push("右孩子 " + a[right] + " 更小");
+      }
+      if (!looks.length) looks.push("孩子都不比它小");
+      push(
+        looks.join("，") + "。smallest = " + smallest + "。",
+        [{ t: "cmd", s: "smallest = " + smallest + "  # a[smallest] = " + a[smallest] }],
+        { n: n, hi: { i: i, left: left, right: right, smallest: smallest } }
+      );
+      if (smallest !== i) {
+        const x = a[i];
+        const y = a[smallest];
+        a[i] = y;
+        a[smallest] = x;
+        push(
+          "交换 " + x + " 和 " + y + "，小的换到上面，再从下标 " + smallest + " 继续向下。",
+          [{ t: "cmd", s: "a[" + i + "], a[" + smallest + "] = a[" + smallest + "], a[" + i + "]" }],
+          { n: n, hi: { i: i, smallest: smallest }, swap: [i, smallest] }
+        );
+        siftDown(n, smallest);
+      } else {
+        push(
+          "下标 " + i + " 已经不大于孩子，这一支调整结束。",
+          [{ t: "cmt", s: "# smallest == i，不用再交换" }],
+          { n: n, hi: { i: i } }
+        );
+      }
+    }
+
+    push("原数组。先把它调成小根堆。", [{ t: "cmd", s: "a = " + JSON.stringify(START) }], { n: START.length });
+    const n0 = a.length;
+    for (let i = Math.floor(n0 / 2) - 1; i >= 0; i--) siftDown(n0, i);
+    push("小根堆建好了。堆顶是当前最小的 " + a[0] + "。", [{ t: "cmt", s: "# 建堆结束，下面开始把堆顶换到末尾" }], { n: n0, hi: { i: 0 } });
+    const builtAt = frames.length - 1;
+
+    for (let end = n0 - 1; end > 0; end--) {
+      const top = a[0];
+      const back = a[end];
+      a[0] = back;
+      a[end] = top;
+      push(
+        "堆顶 " + top + " 和堆末尾 " + back + " 交换。" + top + " 离开堆，算已经排好。",
+        [{ t: "cmd", s: "a[0], a[" + end + "] = a[" + end + "], a[0]" }],
+        { n: end, hi: { i: 0, smallest: end }, swap: [0, end], sorted: true }
+      );
+      siftDown(end, 0);
+    }
+    push("堆里只剩最后一个数。整个数组已经从大到小排好。", [{ t: "cmt", s: "# heap_sort 结束" }], { n: 0, hi: {} });
+
+    const svg = document.getElementById("svg");
+    const arrBox = document.getElementById("arr");
+    const note = document.getElementById("note");
+    const term = document.getElementById("term");
+    const counter = document.getElementById("counter");
+    let index = 0;
+    let shown = 0;
+    let timer = null;
+    let anim = null;
+
+    function posOf(i) {
+      const depth = Math.floor(Math.log2(i + 1));
+      const rowStart = (1 << depth) - 1;
+      const rowCount = 1 << depth;
+      return {
+        x: ((i - rowStart + 0.5) / rowCount) * 640 + 20,
+        y: 36 + depth * 72
+      };
+    }
+
+    function paint(aNow, n, hi, at) {
+      const ns = "http://www.w3.org/2000/svg";
+      svg.innerHTML = "";
+      for (let i = 0; i < aNow.length; i++) {
+        const p = at[i];
+        const left = 2 * i + 1;
+        const right = 2 * i + 2;
+        [left, right].forEach((c) => {
+          if (c < n && i < n && at[c]) {
+            const line = document.createElementNS(ns, "line");
+            line.setAttribute("x1", p.x);
+            line.setAttribute("y1", p.y);
+            line.setAttribute("x2", at[c].x);
+            line.setAttribute("y2", at[c].y);
+            line.setAttribute("stroke", "#c4b59a");
+            line.setAttribute("stroke-width", "2");
+            svg.appendChild(line);
+          }
+        });
+      }
+      for (let i = 0; i < aNow.length; i++) {
+        const p = at[i];
+        let fill = "#fffdf8";
+        let stroke = "#1c1915";
+        if (i >= n) { fill = "#dcfce7"; stroke = "#166534"; }
+        if (i === hi.i && i < n) { fill = "#dbeafe"; stroke = "#1d4e89"; }
+        if ((i === hi.left || i === hi.right) && i < n) { fill = "#ffedd5"; stroke = "#c2410c"; }
+        if (i === hi.smallest) { fill = "#fee2e2"; stroke = "#b42318"; }
+        const c = document.createElementNS(ns, "circle");
+        c.setAttribute("cx", p.x);
+        c.setAttribute("cy", p.y);
+        c.setAttribute("r", "18");
+        c.setAttribute("fill", fill);
+        c.setAttribute("stroke", stroke);
+        c.setAttribute("stroke-width", "2");
+        svg.appendChild(c);
+        const t = document.createElementNS(ns, "text");
+        t.setAttribute("x", p.x);
+        t.setAttribute("y", p.y + 5);
+        t.setAttribute("text-anchor", "middle");
+        t.setAttribute("font-size", "14");
+        t.setAttribute("font-weight", "700");
+        t.textContent = aNow[i];
+        svg.appendChild(t);
+      }
+      arrBox.innerHTML = "";
+      aNow.forEach((v, i) => {
+        const cell = document.createElement("div");
+        cell.className = "cell";
+        if (i >= n) cell.classList.add("out");
+        else if (i === hi.smallest || (hi.swap && hi.swap.indexOf(i) >= 0)) cell.classList.add("hot");
+        else if (i === hi.i) cell.classList.add("look");
+        cell.innerHTML = v + "<small>" + i + "</small>";
+        arrBox.appendChild(cell);
+      });
+    }
+
+    function baseAt() {
+      const at = [];
+      for (let i = 0; i < START.length; i++) at.push(posOf(i));
+      return at;
+    }
+
+    function draw() {
+      const frame = frames[index];
+      if (anim) cancelAnimationFrame(anim);
+      anim = null;
+      const n = frame.n;
+      const hi = frame.hi;
+      if (frame.swap && index > 0) {
+        const prev = frames[index - 1];
+        const from = baseAt();
+        const to = baseAt();
+        const [p, q] = frame.swap;
+        // 交换后的值，是从对方的格子走过来的。
+        const start = baseAt();
+        start[p] = from[q];
+        start[q] = from[p];
+        const t0 = performance.now();
+        function tick(now) {
+          const raw = Math.min(1, (now - t0) / 700);
+          const s = raw * raw * (3 - 2 * raw);
+          const at = baseAt();
+          at[p] = { x: start[p].x + (to[p].x - start[p].x) * s, y: start[p].y + (to[p].y - start[p].y) * s };
+          at[q] = { x: start[q].x + (to[q].x - start[q].x) * s, y: start[q].y + (to[q].y - start[q].y) * s };
+          paint(frame.a, n, hi, at);
+          if (raw < 1) anim = requestAnimationFrame(tick);
+        }
+        paint(frame.a, n, hi, start);
+        anim = requestAnimationFrame(tick);
+        void prev;
+      } else {
+        paint(frame.a, n, hi, baseAt());
+      }
+      note.textContent = frame.note;
+      while (shown <= index) {
+        frames[shown].lines.forEach((line) => {
+          const div = document.createElement("div");
+          div.className = line.t === "cmd" ? "cmd" : "cmt";
+          div.textContent = (line.t === "cmd" ? ">>> " : "") + line.s;
+          term.appendChild(div);
+        });
+        shown += 1;
+      }
+      if (shown > index + 1) {
+        term.innerHTML = "";
+        for (let i = 0; i <= index; i++) {
+          frames[i].lines.forEach((line) => {
+            const div = document.createElement("div");
+            div.className = line.t === "cmd" ? "cmd" : "cmt";
+            div.textContent = (line.t === "cmd" ? ">>> " : "") + line.s;
+            term.appendChild(div);
+          });
+        }
+        shown = index + 1;
+      }
+      const last = term.lastElementChild;
+      if (last) last.classList.add("cur");
+      term.scrollTop = term.scrollHeight;
+      counter.textContent = (index + 1) + " / " + frames.length + "    堆大小 " + n;
+    }
+
+    function go(next) {
+      index = Math.max(0, Math.min(frames.length - 1, next));
+      if (index === frames.length - 1 && timer) {
+        clearInterval(timer);
+        timer = null;
+        document.getElementById("play").textContent = "播放";
+      }
+      draw();
+    }
+
+    document.getElementById("prev").onclick = () => go(index - 1);
+    document.getElementById("next").onclick = () => go(index + 1);
+    document.getElementById("build").onclick = () => go(builtAt);
+    document.getElementById("play").onclick = () => {
+      if (timer) {
+        clearInterval(timer);
+        timer = null;
+        document.getElementById("play").textContent = "播放";
+        return;
+      }
+      if (index >= frames.length - 1) go(0);
+      document.getElementById("play").textContent = "暂停";
+      timer = setInterval(() => {
+        if (index >= frames.length - 1) {
+          clearInterval(timer);
+          timer = null;
+          document.getElementById("play").textContent = "播放";
+          return;
+        }
+        go(index + 1);
+      }, 900);
+    };
+    draw();
+  </script>
+</body>
+</html>
