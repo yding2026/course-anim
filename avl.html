@@ -102,7 +102,7 @@
   <header>
     <div>
       <h1>AVL 四种旋转</h1>
-      <p>四棵树都先长到 4 层（叶子高度记为 1）。最后插入的那个数会让根的平衡因子变成 2 或 -2，分别走出 LL、RR、LR、RL。终端里每一行，就是这一步对应的 Python。</p>
+      <p>四棵树都先长到 4 层（叶子高度记为 1）。旋转不是前后两张图切一下：下一步会先标出旧根、新根和被搬走的子树，再把结点转过去。终端里每一行就是这一步真正执行的 Python。</p>
     </div>
     <button class="primary" id="playall" type="button">四棵一起播放</button>
   </header>
@@ -254,97 +254,98 @@
         note: spec.key + " 已经挂上，树高 " + height(root) + "。结点 " + pivot + " 的平衡因子是 " + b + "，下一步才旋转。"
       });
 
+      // 一次旋转拆成两帧：先标出旧根、新根、被搬走的子树，再把结点沿弧线转过去。
+      function addRotation(before, after, info, backCmd) {
+        const movedText = info.moved == null ? "None" : String(info.moved);
+        const fromSide = info.dir === "right" ? "left" : "right";
+        const toSide = info.dir === "right" ? "right" : "left";
+        const tags = {};
+        tags[info.old] = "旧根";
+        tags[info.neu] = "新根";
+        if (info.moved != null) tags[info.moved] = "搬走";
+        frames.push({
+          tree: before,
+          focus: info.neu,
+          bad: info.old,
+          spin: info.moved == null ? [] : [info.moved],
+          tags: tags,
+          cast: info.cast,
+          lines: [
+            { t: "cmt", s: "# " + (info.dir === "right" ? "右旋" : "左旋") + "结点 " + info.old + "，先标出三样东西，树还不动" },
+            { t: "cmd", s: "old_root = 结点 " + info.old },
+            { t: "cmd", s: "new_root = old_root." + fromSide + "  # " + info.neu },
+            { t: "cmd", s: "moved_subtree = new_root." + toSide + "  # " + movedText }
+          ],
+          note: "还没转。旧根 " + info.old + "，要升上去的是 " + info.neu + "，它" + (info.dir === "right" ? "右" : "左") + "边的子树（" + movedText + "）等下改挂到旧根上。"
+        });
+        frames.push({
+          tree: after,
+          animateFrom: before,
+          dir: info.dir,
+          focus: info.neu,
+          bad: null,
+          spin: [info.old, info.neu],
+          tags: {},
+          cast: info.cast,
+          lines: [
+            { t: "cmd", s: "new_root." + toSide + " = old_root" },
+            { t: "cmd", s: "old_root." + fromSide + " = moved_subtree" },
+            { t: "cmd", s: "update_height(old_root)" },
+            { t: "cmd", s: "update_height(new_root)" },
+            { t: "cmd", s: backCmd }
+          ],
+          note: info.neu + " 往上转到 " + info.old + " 的位置，" + info.old + " 降到" + (info.dir === "right" ? "右边" : "左边") + "，搬走的子树改挂到 " + info.old + " 上。"
+        });
+      }
+
+      function spinInfo(node, dir) {
+        const neu = dir === "right" ? node.l : node.r;
+        const moved = dir === "right" ? neu.r : neu.l;
+        const cast = [];
+        function take(n) { if (!n) return; cast.push(n.v); take(n.l); take(n.r); }
+        take(node);
+        return { dir: dir, old: node.v, neu: neu.v, moved: moved ? moved.v : null, cast: cast };
+      }
+
       const kind = kindOf(hit.node);
       if (kind === "LL") {
+        const before = clone(root);
+        const info = spinInfo(hit.node, "right");
         const next = rightRotate(hit.node);
         root = replaceSub(root, hit, next);
         uhAlong(root);
-        frames.push({
-          tree: clone(root),
-          focus: next.v,
-          bad: null,
-          spin: [pivot, next.v],
-          lines: [
-            { t: "cmt", s: "# LL：左边重，而且左孩子的平衡因子 >= 0" },
-            { t: "cmd", s: "root = right_rotate(root)  # 结点 " + pivot }
-          ],
-          note: "右旋：左孩子 " + next.v + " 升成新根，" + pivot + " 降到它的右边。高度回到 " + height(root) + "。"
-        });
+        addRotation(before, clone(root), info, "root = new_root");
       } else if (kind === "RR") {
+        const before = clone(root);
+        const info = spinInfo(hit.node, "left");
         const next = leftRotate(hit.node);
         root = replaceSub(root, hit, next);
         uhAlong(root);
-        frames.push({
-          tree: clone(root),
-          focus: next.v,
-          bad: null,
-          spin: [pivot, next.v],
-          lines: [
-            { t: "cmt", s: "# RR：右边重，而且右孩子的平衡因子 <= 0" },
-            { t: "cmd", s: "root = left_rotate(root)  # 结点 " + pivot }
-          ],
-          note: "左旋：右孩子 " + next.v + " 升成新根，" + pivot + " 降到它的左边。高度回到 " + height(root) + "。"
-        });
+        addRotation(before, clone(root), info, "root = new_root");
       } else if (kind === "LR") {
-        const leftChild = hit.node.l.v;
+        const before = clone(root);
+        const info = spinInfo(hit.node.l, "left");
         hit.node.l = leftRotate(hit.node.l);
         uh(hit.node);
-        const mid = hit.node.l.v;
-        frames.push({
-          tree: clone(root),
-          focus: mid,
-          bad: pivot,
-          spin: [leftChild, mid],
-          lines: [
-            { t: "cmt", s: "# LR 第一步：左孩子右边太重，先把它左旋" },
-            { t: "cmd", s: "root.left = left_rotate(root.left)  # 结点 " + leftChild }
-          ],
-          note: "先转左子树：左孩子 " + leftChild + " 被左旋，" + mid + " 升上来。根 " + pivot + " 仍然失衡。"
-        });
+        addRotation(before, clone(root), info, "root.left = new_root");
+        const before2 = clone(root);
+        const info2 = spinInfo(hit.node, "right");
         const next = rightRotate(hit.node);
         root = replaceSub(root, hit, next);
         uhAlong(root);
-        frames.push({
-          tree: clone(root),
-          focus: next.v,
-          bad: null,
-          spin: [pivot, next.v],
-          lines: [
-            { t: "cmt", s: "# LR 第二步：左子树转完后，再对根右旋" },
-            { t: "cmd", s: "root = right_rotate(root)  # 结点 " + pivot }
-          ],
-          note: "再右旋根：" + next.v + " 成为新根。两次旋转后高度是 " + height(root) + "，中序仍然升序。"
-        });
+        addRotation(before2, clone(root), info2, "root = new_root");
       } else if (kind === "RL") {
-        const rightChild = hit.node.r.v;
+        const before = clone(root);
+        const info = spinInfo(hit.node.r, "right");
         hit.node.r = rightRotate(hit.node.r);
         uh(hit.node);
-        const mid = hit.node.r.v;
-        frames.push({
-          tree: clone(root),
-          focus: mid,
-          bad: pivot,
-          spin: [rightChild, mid],
-          lines: [
-            { t: "cmt", s: "# RL 第一步：右孩子左边太重，先把它右旋" },
-            { t: "cmd", s: "root.right = right_rotate(root.right)  # 结点 " + rightChild }
-          ],
-          note: "先转右子树：右孩子 " + rightChild + " 被右旋，" + mid + " 升上来。根 " + pivot + " 仍然失衡。"
-        });
+        addRotation(before, clone(root), info, "root.right = new_root");
+        const before2 = clone(root);
+        const info2 = spinInfo(hit.node, "left");
         const next = leftRotate(hit.node);
         root = replaceSub(root, hit, next);
         uhAlong(root);
-        frames.push({
-          tree: clone(root),
-          focus: next.v,
-          bad: null,
-          spin: [pivot, next.v],
-          lines: [
-            { t: "cmt", s: "# RL 第二步：右子树转完后，再对根左旋" },
-            { t: "cmd", s: "root = left_rotate(root)  # 结点 " + pivot }
-          ],
-          note: "再左旋根：" + next.v + " 成为新根。两次旋转后高度是 " + height(root) + "，中序仍然升序。"
-        });
+        addRotation(before2, clone(root), info2, "root = new_root");
       }
       return frames;
     }
@@ -411,21 +412,28 @@
       function stop() {
         if (state.timer) clearInterval(state.timer);
         state.timer = null;
+        if (state.anim) cancelAnimationFrame(state.anim);
+        state.anim = null;
         card.querySelector("[data-act=play]").textContent = "播放";
       }
 
-      function draw() {
-        const frame = frames[state.index];
-        const nodes = layout(frame.tree);
+      function scene(tree) {
+        const nodes = layout(tree);
         const gapX = nodes.length ? 560 / Math.max(nodes.length - 1, 1) : 80;
         const gapY = 62;
         const map = {};
         nodes.forEach((n) => {
           map[n.v] = { x: 40 + n.x * gapX, y: 36 + n.y * gapY, h: n.h, b: n.b };
         });
+        return { map: map, edges: edgesOf(tree), nodes: nodes };
+      }
+
+      // 把当前这一瞬画出来。旋转进行中，坐标是插值算出来的，不是终态。
+      function paint(map, edges, frame) {
         const ns = "http://www.w3.org/2000/svg";
         svg.innerHTML = "";
-        edgesOf(frame.tree).forEach(([a, b]) => {
+        edges.forEach(([a, b]) => {
+          if (!map[a] || !map[b]) return;
           const line = document.createElementNS(ns, "line");
           line.setAttribute("x1", map[a].x);
           line.setAttribute("y1", map[a].y);
@@ -435,13 +443,15 @@
           line.setAttribute("stroke-width", "2");
           svg.appendChild(line);
         });
-        nodes.forEach((n) => {
-          const p = map[n.v];
+        Object.keys(map).forEach((key) => {
+          const v = Number(key);
+          const p = map[v];
+          const dim = frame.cast && frame.cast.indexOf(v) < 0;
           let fill = "#fffdf8";
           let stroke = "#1c1915";
-          if (frame.spin.includes(n.v)) { fill = "#ffedd5"; stroke = "#c2410c"; }
-          if (n.v === frame.focus) { fill = "#dcfce7"; stroke = "#166534"; }
-          if (n.v === frame.bad) { fill = "#fee2e2"; stroke = "#b42318"; }
+          if (frame.spin && frame.spin.indexOf(v) >= 0) { fill = "#ffedd5"; stroke = "#c2410c"; }
+          if (v === frame.focus) { fill = "#dcfce7"; stroke = "#166534"; }
+          if (v === frame.bad) { fill = "#fee2e2"; stroke = "#b42318"; }
           const c = document.createElementNS(ns, "circle");
           c.setAttribute("cx", p.x);
           c.setAttribute("cy", p.y);
@@ -449,6 +459,7 @@
           c.setAttribute("fill", fill);
           c.setAttribute("stroke", stroke);
           c.setAttribute("stroke-width", "2");
+          if (dim) c.setAttribute("opacity", "0.28");
           svg.appendChild(c);
           const t = document.createElementNS(ns, "text");
           t.setAttribute("x", p.x);
@@ -457,18 +468,31 @@
           t.setAttribute("font-size", "13");
           t.setAttribute("font-weight", "700");
           t.setAttribute("fill", "#1c1915");
-          t.textContent = n.v;
+          if (dim) t.setAttribute("opacity", "0.28");
+          t.textContent = v;
           svg.appendChild(t);
+          if (frame.tags && frame.tags[v]) {
+            const tag = document.createElementNS(ns, "text");
+            tag.setAttribute("x", p.x);
+            tag.setAttribute("y", p.y - 22);
+            tag.setAttribute("text-anchor", "middle");
+            tag.setAttribute("font-size", "11");
+            tag.setAttribute("font-weight", "700");
+            tag.setAttribute("fill", "#9a3412");
+            tag.textContent = frame.tags[v];
+            svg.appendChild(tag);
+          }
           const meta = document.createElementNS(ns, "text");
           meta.setAttribute("x", p.x);
           meta.setAttribute("y", p.y + 30);
           meta.setAttribute("text-anchor", "middle");
           meta.setAttribute("font-size", "10");
-          meta.setAttribute("fill", Math.abs(n.b) > 1 ? "#b42318" : "#6b645a");
-          meta.textContent = "h" + n.h + " bf" + (n.b > 0 ? "+" + n.b : n.b);
+          meta.setAttribute("fill", Math.abs(p.b) > 1 ? "#b42318" : "#6b645a");
+          if (dim) meta.setAttribute("opacity", "0.28");
+          meta.textContent = "h" + p.h + " bf" + (p.b > 0 ? "+" + p.b : p.b);
           svg.appendChild(meta);
         });
-        if (!nodes.length) {
+        if (!Object.keys(map).length) {
           const t = document.createElementNS(ns, "text");
           t.setAttribute("x", "320");
           t.setAttribute("y", "140");
@@ -476,6 +500,50 @@
           t.setAttribute("fill", "#6b645a");
           t.textContent = "空树";
           svg.appendChild(t);
+        }
+      }
+
+      function draw() {
+        const frame = frames[state.index];
+        if (state.anim) cancelAnimationFrame(state.anim);
+        state.anim = null;
+        if (frame.animateFrom) {
+          const from = scene(frame.animateFrom);
+          const to = scene(frame.tree);
+          const t0 = performance.now();
+          const dur = 1400;
+          function tick(now) {
+            const raw = Math.min(1, (now - t0) / dur);
+            const s = raw * raw * (3 - 2 * raw);
+            const map = {};
+            Object.keys(to.map).forEach((key) => {
+              const p = from.map[key] || to.map[key];
+              const q = to.map[key];
+              const dx = q.x - p.x;
+              const dy = q.y - p.y;
+              const len = Math.hypot(dx, dy) || 1;
+              const lift = Math.sin(s * Math.PI) * Math.min(48, len * 0.45);
+              // 右旋顺时针鼓出去，左旋逆时针。屏幕 y 向下，顺时针法线是 (-dy, dx)。
+              const sign = frame.dir === "right" ? 1 : -1;
+              map[key] = {
+                x: p.x + dx * s + sign * (-dy / len) * lift,
+                y: p.y + dy * s + sign * (dx / len) * lift,
+                h: s < 0.82 ? p.h : q.h,
+                b: s < 0.82 ? p.b : q.b
+              };
+            });
+            // 指针改挂发生在转到一半的时候，边从旧连法换成新连法。
+            const edges = s < 0.45 ? from.edges : to.edges;
+            paint(map, edges, frame);
+            if (raw < 1) state.anim = requestAnimationFrame(tick);
+          }
+          paint(from.map, from.edges, frame);
+          state.anim = requestAnimationFrame(tick);
+        } else if (frame.tree) {
+          const now = scene(frame.tree);
+          paint(now.map, now.edges, frame);
+        } else {
+          paint({}, [], frame);
         }
         note.textContent = frame.note;
         // 终端只追加新行，看起来像真的在往下敲命令。
@@ -530,7 +598,7 @@
         state.timer = setInterval(() => {
           if (state.index >= frames.length - 1) { stop(); return; }
           go(state.index + 1);
-        }, 850);
+        }, 1700);
       };
       state.draw = draw;
       state.go = go;
