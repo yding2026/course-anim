@@ -69,6 +69,7 @@
       margin-left: 6px;
       vertical-align: 2px;
     }
+    .badge.bad { background: #fee2e2; color: #b42318; }
     svg { width: 100%; height: 280px; display: block; background: #fbf8f2; border-radius: 12px; }
     .note {
       min-height: 44px;
@@ -199,6 +200,24 @@
         blurb: "新结点落在右孩子的左边。先 right_rotate(右孩子)，再 left_rotate(根)。",
         base: [40, 20, 60, 10, 30, 50, 70, 45, 55, 65, 75],
         key: 47
+      },
+      {
+        id: "LR-wrong",
+        title: "错误：LR 不转左子树",
+        badge: "子树没转",
+        blurb: "新结点在左孩子的右边，本该先 left_rotate(root.left)。这里漏了这行，只对根做 right_rotate。",
+        base: [40, 20, 60, 10, 30, 50, 70, 5, 15, 25, 35],
+        key: 27,
+        mistake: "skip-subtree"
+      },
+      {
+        id: "RL-wrong",
+        title: "错误：RL 不转右子树",
+        badge: "子树没转",
+        blurb: "新结点在右孩子的左边，本该先 right_rotate(root.right)。这里漏了这行，只对根做 left_rotate。",
+        base: [40, 20, 60, 10, 30, 50, 70, 45, 55, 65, 75],
+        key: 47,
+        mistake: "skip-subtree"
       }
     ];
 
@@ -308,6 +327,37 @@
       }
 
       const kind = kindOf(hit.node);
+      // 两种错误：LR / RL 时把“先旋转子树”那一行漏掉，只转根。
+      if (spec.mistake === "skip-subtree" && (kind === "LR" || kind === "RL")) {
+        const skipped = kind === "LR"
+          ? "root.left = left_rotate(root.left)"
+          : "root.right = right_rotate(root.right)";
+        frames[frames.length - 1].lines.push({
+          t: "cmt",
+          s: "# 错误：漏掉 " + skipped + "，子树不旋转"
+        });
+        frames[frames.length - 1].note = kind + " 失衡。正确写法要先转子树。下面故意不转，只转根。"
+        const before = clone(root);
+        const info = spinInfo(hit.node, kind === "LR" ? "right" : "left");
+        const next = kind === "LR" ? rightRotate(hit.node) : leftRotate(hit.node);
+        root = replaceSub(root, hit, next);
+        uhAlong(root);
+        addRotation(before, clone(root), info, "root = new_root  # 错误：子树没转就返回");
+        const still = deepestUnbalanced(root, null, null);
+        const stillBf = still ? bf(still.node) : 0;
+        frames.push({
+          tree: clone(root),
+          focus: null,
+          bad: still ? still.node.v : null,
+          spin: [],
+          lines: [
+            { t: "cmt", s: "# 子树没有先转，一次旋转消不掉失衡" },
+            { t: "cmd", s: "balance_factor(结点 " + (still ? still.node.v : "?") + ")  # " + stillBf }
+          ],
+          note: "转完了，结点 " + (still ? still.node.v : "") + " 的平衡因子还是 " + stillBf + "。内侧重的子树没先转成外侧重，树仍然失衡。"
+        });
+        return frames;
+      }
       if (kind === "LL") {
         const before = clone(root);
         const info = spinInfo(hit.node, "right");
@@ -389,7 +439,7 @@
       const card = document.createElement("section");
       card.className = "card";
       card.innerHTML =
-        "<h2>" + spec.title + "<span class=\"badge\">" + spec.badge + "</span></h2>" +
+        "<h2>" + spec.title + "<span class=\"badge" + (spec.mistake ? " bad" : "") + "\">" + spec.badge + "</span></h2>" +
         "<p class=\"sub\">" + spec.blurb + "</p>" +
         "<svg viewBox=\"0 0 640 280\"></svg>" +
         "<p class=\"note\"></p>" +
